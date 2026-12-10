@@ -1,5 +1,16 @@
 [
   {
+    "id": "https://www.bleepingcomputer.com/news/security/threat-hunting-with-wazuh-finding-threats-that-evade-detection/",
+    "titre": "Threat hunting with Wazuh: Finding threats that evade detection",
+    "resume": "Attackers increasingly use stolen credentials, legitimate system tools, and cloud services to evade automated security detection. Wazuh explains how proactive threat hunting can uncover compromised AWS access keys, eBPF-based Linux attacks, and Windows persistence techniques. [...]",
+    "url": "https://www.bleepingcomputer.com/news/security/threat-hunting-with-wazuh-finding-threats-that-evade-detection/",
+    "source": "BleepingComputer",
+    "date": "2026-12-10T17:28:06",
+    "categorie": "Infrastructure",
+    "domaine": "Cloud et Active Directory",
+    "gravite": "Information"
+  },
+  {
     "id": "https://www.bleepingcomputer.com/news/security/fortinet-warns-of-critical-fortimanager-flaw-exploited-in-attacks/",
     "titre": "Fortinet warns of critical FortiManager flaw exploited in attacks",
     "resume": "Fortinet is warning customers that hackers are exploiting a critical authentication bypass vulnerability (CVE-2026-147577) in FortiManager and FortiAnalyzer. [...]",
