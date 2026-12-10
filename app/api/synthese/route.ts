@@ -2,11 +2,77 @@ import { NextResponse } from "next/server";
 
 interface AlertPayload {
   titre: string;
+  resume?: string;
   gravite: string;
   categorie: string;
   domaine: string;
   date: string;
   source: string;
+  url?: string;
+}
+
+function formatDateFr(dateStr: string) {
+  const parsed = new Date(dateStr);
+  if (Number.isNaN(parsed.getTime())) return dateStr;
+  return parsed.toLocaleDateString("fr-FR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+}
+
+function buildStructuredReport(alerts: AlertPayload[], days: number): string {
+  const critiques = alerts.filter((a) => a.gravite === "Critique");
+  const hautes = alerts.filter((a) => a.gravite === "Haute");
+  const moyennes = alerts.filter((a) => a.gravite === "Moyenne");
+  const prioritaires = [...critiques, ...hautes];
+
+  const domainesTouches = Array.from(
+    new Set(prioritaires.map((a) => a.domaine).filter(Boolean))
+  );
+
+  const lines: string[] = [
+    `RAPPORT DE VEILLE CYBERSECURITE (${days} DERNIERS JOURS)`,
+    `Date d'edition : ${new Date().toLocaleDateString("fr-FR")}`,
+    `Volume analyse : ${alerts.length} alertes (${critiques.length} Critiques, ${hautes.length} Hautes, ${moyennes.length} Moyennes)`,
+    "",
+    "1. POINTS MAJEURS A RETENIR",
+    `- ${prioritaires.length} alertes a criticite elevee ou critique ont ete recensees sur les ${days} derniers jours.`,
+    domainesTouches.length > 0
+      ? `- Perimetres les plus exposes : ${domainesTouches.join(", ")}.`
+      : "- Surveillance generale des infrastructures, vulnerabilites et menaces actives.",
+    "",
+    "2. ALERTES CRITIQUES ET PRIORITAIRES",
+  ];
+
+  if (prioritaires.length === 0) {
+    lines.push("- Aucune alerte Critique ou Haute detectee sur cette periode.");
+  } else {
+    for (const a of prioritaires.slice(0, 12)) {
+      lines.push(
+        `- [${a.gravite.toUpperCase()}] (${formatDateFr(a.date)} - ${a.source}) ${a.titre}`
+      );
+    }
+  }
+
+  lines.push("", "3. AUTRES BULLETINS NOTABLES (GRAVITE MOYENNE)");
+  if (moyennes.length === 0) {
+    lines.push("- Aucun bulletin de gravite moyenne sur cette periode.");
+  } else {
+    for (const a of moyennes.slice(0, 6)) {
+      lines.push(`- (${formatDateFr(a.date)} - ${a.source}) ${a.titre}`);
+    }
+  }
+
+  lines.push(
+    "",
+    "4. RECOMMANDATIONS D'ACTIONS POUR L'INFRASTRUCTURE",
+    "- Appliquer en priorite les correctifs editeurs sur les equipements exposes (pare-feu, VPN, serveurs web et messagerie).",
+    "- Verifier l'activation de l'authentification multifacteur (MFA) et controler les journaux d'acces distants.",
+    "- S'assurer de l'isolation et du bon fonctionnement des sauvegardes hors ligne."
+  );
+
+  return lines.join("\n");
 }
 
 export async function POST(req: Request) {
@@ -16,61 +82,32 @@ export async function POST(req: Request) {
       days: number;
     };
 
-    const token = process.env.GITHUB_TOKEN;
-
-    // Secours automatique si aucun jeton API n'est configuré
-    if (!token) {
-      const critiques = alerts.filter(
-        (a) => a.gravite === "Critique" || a.gravite === "Haute"
-      );
-      const fallback = [
-        `SYNTHÈSE AUTOMATIQUE (${days} DERNIERS JOURS — ${alerts.length} ALERTES)`,
-        "",
-        "1. Alertes prioritaires (Critiques & Hautes) :",
-        ...critiques
-          .slice(0, 8)
-          .map((a) => `- [${a.gravite}] ${a.titre} (${a.source})`),
-        "",
-        "2. Recommandations générales :",
-        "- Vérifier l'application des correctifs sur les équipements exposés (VPN, pare-feu, serveurs).",
-        "- Contrôler les journaux d'authentification et l'activation du MFA.",
-      ].join("\n");
-
-      return NextResponse.json({ synthese: fallback });
-    }
-
-    const prompt = `Tu es un analyste en cybersécurité. Rédige une synthèse structurée en français des ${alerts.length} alertes collectées sur les ${days} derniers jours.
-Organise la synthèse en 3 parties claires :
-1. Points majeurs à retenir (3 à 5 puces)
-2. Alertes critiques et prioritaires pour une infrastructure
-3. Recommandations d'actions immédiates
-
-Alertes : ${JSON.stringify(alerts.slice(0, 35))}`;
-
-    const response = await fetch(
-      "https://models.github.ai/inference/chat/completions",
-      {
+    const groqKey = process.env.GROQ_API_KEY;
+    if (groqKey) {
+      const prompt = `Tu es un analyste en cybersecurite. Redige une synthese claire en francais (sans emojis) des ${alerts.length} alertes des ${days} derniers jours en 3 parties : 1. Points majeurs, 2. Alertes critiques et prioritaires, 3. Recommandations d'actions. Alertes : ${JSON.stringify(alerts.slice(0, 30))}`;
+      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${groqKey}`,
         },
         body: JSON.stringify({
-          model: "openai/gpt-4o",
+          model: "llama-3.3-70b-versatile",
           messages: [{ role: "user", content: prompt }],
         }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const text = data.choices?.[0]?.message?.content;
+        if (text) return NextResponse.json({ synthese: text });
       }
-    );
+    }
 
-    const data = await response.json();
-    const synthese =
-      data.choices?.[0]?.message?.content ||
-      "Impossible de générer la synthèse avec le modèle.";
-
+    const synthese = buildStructuredReport(alerts || [], days || 7);
     return NextResponse.json({ synthese });
   } catch {
     return NextResponse.json(
-      { synthese: "Erreur interne lors de la génération de la synthèse." },
+      { synthese: "Impossible de traiter les alertes pour le moment." },
       { status: 500 }
     );
   }

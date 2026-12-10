@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import { jsPDF } from "jspdf";
 import {
   Radar,
   Cpu,
@@ -234,16 +235,30 @@ export default function ObservatoireVeillePage() {
     setTimeout(() => setCopied(false), 2000);
   }
 
-  function handleDownloadMarkdown() {
-    const blob = new Blob([syntheseText], {
-      type: "text/markdown;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `synthese-veille-${days}j.md`;
-    link.click();
-    URL.revokeObjectURL(url);
+  function handleDownloadPdf() {
+    const doc = new jsPDF({ unit: "mm", format: "a4" });
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(15);
+    doc.text("Observatoire Cyber - Synthese de veille", 15, 20);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.text(`Periode : ${days} derniers jours | Genere le ${new Date().toLocaleDateString("fr-FR")}`, 15, 27);
+    doc.line(15, 31, 195, 31);
+    const clean = syntheseText
+      .replace(/[\u2018\u2019]/g, "'")
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/œ/g, "oe")
+      .replace(/Œ/g, "OE")
+      .replace(/[^\x00-\xFF]/g, "");
+    doc.setFontSize(10.5);
+    const lines = doc.splitTextToSize(clean, 180);
+    let y = 39;
+    for (const line of lines) {
+      if (y > 280) { doc.addPage(); y = 20; }
+      doc.text(line, 15, y);
+      y += 5.5;
+    }
+    doc.save(`synthese-veille-${days}j.pdf`);
   }
 
   return (
@@ -602,9 +617,9 @@ export default function ObservatoireVeillePage() {
                         )}
                       </button>
                       <button
-                        onClick={handleDownloadMarkdown}
+                        onClick={handleDownloadPdf}
                         className="text-xs text-zinc-600 hover:text-zinc-950 flex items-center gap-1"
-                        title="Télécharger en .md"
+                        title="Télécharger en PDF"
                       >
                         <Download className="w-3.5 h-3.5" />
                       </button>
