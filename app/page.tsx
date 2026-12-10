@@ -2,18 +2,24 @@
 
 import React, { useState, useMemo } from "react";
 import {
-  Server,
-  Bug,
+  Radar,
+  Cpu,
+  Flame,
   TrendingUp,
   Search,
-  Shield,
-  Activity,
-  FileText,
-  AlertTriangle,
-  ExternalLink,
+  Sparkles,
+  Download,
   Copy,
   Check,
+  ExternalLink,
+  Layers,
+  Clock,
+  ArrowUpRight,
+  LayoutGrid,
+  List,
   Loader2,
+  ShieldAlert,
+  Filter,
 } from "lucide-react";
 import alertsRaw from "../data/alerts.json";
 
@@ -24,40 +30,31 @@ interface AlertItem {
   url: string;
   source: string;
   date: string;
-  categorie: "Infrastructure" | "Attaques" | "Évolution cyber" | string;
+  categorie: string;
   domaine: string;
-  gravite: "Critique" | "Haute" | "Moyenne" | "Faible" | "Information" | string;
+  gravite: string;
 }
 
 const alerts = alertsRaw as AlertItem[];
 
-const CATEGORIES = [
+const AXES = [
   {
     id: "Infrastructure",
-    title: "Sécurité d'une infrastructure",
-    description:
-      "Surveillance des serveurs, réseaux, systèmes et infrastructures cloud.",
-    icon: Server,
-    accent: "text-amber-400",
-    barColor: "bg-cyan-400",
+    label: "Sécurité Infrastructure",
+    shortDesc: "Serveurs, réseaux, systèmes & cloud",
+    icon: Cpu,
   },
   {
     id: "Attaques",
-    title: "Les différents types d'attaques",
-    description:
-      "Comprendre les cyberattaques, leurs méthodes et leurs conséquences.",
-    icon: Bug,
-    accent: "text-orange-400",
-    barColor: "bg-orange-500",
+    label: "Typologie des Attaques",
+    shortDesc: "Campagnes, ransomwares & vecteurs",
+    icon: Flame,
   },
   {
     id: "Évolution cyber",
-    title: "Évolution de la cyber",
-    description:
-      "Suivre les tendances, actualités et évolutions de la cybersécurité.",
+    label: "Évolution & Tendances",
+    shortDesc: "IA, doctrine, droit & géopolitique",
     icon: TrendingUp,
-    accent: "text-indigo-400",
-    barColor: "bg-indigo-400",
   },
 ];
 
@@ -68,72 +65,63 @@ const DOMAINES = [
   "Bonnes pratiques de sécurité",
 ];
 
-const GRAVITES = [
-  {
-    id: "Critique",
-    desc: "Danger majeur",
-    dot: "bg-red-500",
-    bar: "bg-red-500",
-    badge: "bg-red-500/10 text-red-400 border-red-500/30",
+const SEVERITY_STYLES: Record<
+  string,
+  { pill: string; bar: string; dot: string }
+> = {
+  Critique: {
+    pill: "bg-rose-50 text-rose-700 border-rose-200",
+    bar: "bg-rose-600",
+    dot: "bg-rose-600",
   },
-  {
-    id: "Haute",
-    desc: "Risque important",
-    dot: "bg-orange-500",
-    bar: "bg-orange-500",
-    badge: "bg-orange-500/10 text-orange-400 border-orange-500/30",
+  Haute: {
+    pill: "bg-amber-50 text-amber-800 border-amber-200",
+    bar: "bg-amber-500",
+    dot: "bg-amber-500",
   },
-  {
-    id: "Moyenne",
-    desc: "Risque modéré",
-    dot: "bg-amber-400",
-    bar: "bg-amber-400",
-    badge: "bg-amber-500/10 text-amber-400 border-amber-500/30",
+  Moyenne: {
+    pill: "bg-sky-50 text-sky-700 border-sky-200",
+    bar: "bg-sky-500",
+    dot: "bg-sky-500",
   },
-  {
-    id: "Faible",
-    desc: "Risque limité",
-    dot: "bg-lime-400",
-    bar: "bg-lime-400",
-    badge: "bg-lime-500/10 text-lime-400 border-lime-500/30",
+  Faible: {
+    pill: "bg-zinc-100 text-zinc-700 border-zinc-200",
+    bar: "bg-zinc-400",
+    dot: "bg-zinc-400",
   },
-  {
-    id: "Information",
-    desc: "Information générale",
-    dot: "bg-emerald-400",
-    bar: "bg-emerald-400",
-    badge: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
+  Information: {
+    pill: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    bar: "bg-emerald-500",
+    dot: "bg-emerald-500",
   },
-];
+};
 
 function formatDateFr(dateStr: string) {
   const parsed = new Date(dateStr);
   if (Number.isNaN(parsed.getTime())) return dateStr;
   return parsed.toLocaleDateString("fr-FR", {
     day: "2-digit",
-    month: "long",
+    month: "short",
     year: "numeric",
   });
 }
 
-export default function VeilleDashboard() {
-  const [selectedCategory, setSelectedCategory] = useState<string>("Infrastructure");
-  const [selectedDomain, setSelectedDomain] = useState<string | null>(null);
+export default function ObservatoireVeillePage() {
+  const [activeAxe, setActiveAxe] = useState<string>("Infrastructure");
+  const [selectedDomain, setSelectedDomain] = useState<string>("Tous");
   const [selectedSeverity, setSelectedSeverity] = useState<string>("Toutes");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [visibleCount, setVisibleCount] = useState<number>(20);
+  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const [visibleCount, setVisibleCount] = useState<number>(18);
 
-  // États pour le générateur de synthèse
+  // Synthèse IA
   const [days, setDays] = useState<number>(7);
   const [loadingSynthese, setLoadingSynthese] = useState<boolean>(false);
   const [syntheseText, setSyntheseText] = useState<string>("");
   const [copied, setCopied] = useState<boolean>(false);
 
-  const activeCategoryObj =
-    CATEGORIES.find((c) => c.id === selectedCategory) || CATEGORIES[0];
-
-  // 1. Statistiques globales (toutes catégories confondues)
-  const globalStats = useMemo(() => {
+  // Statistiques globales
+  const stats = useMemo(() => {
     const total = alerts.length;
     const bySeverity: Record<string, number> = {
       Critique: 0,
@@ -142,58 +130,77 @@ export default function VeilleDashboard() {
       Faible: 0,
       Information: 0,
     };
-    const byCategory: Record<string, number> = {
+    const byAxe: Record<string, number> = {
       Infrastructure: 0,
       Attaques: 0,
       "Évolution cyber": 0,
     };
+    const sourcesSet = new Set<string>();
 
-    for (const a of alerts) {
-      if (bySeverity[a.gravite] !== undefined) bySeverity[a.gravite]++;
-      if (byCategory[a.categorie] !== undefined) byCategory[a.categorie]++;
+    for (const item of alerts) {
+      if (bySeverity[item.gravite] !== undefined) bySeverity[item.gravite]++;
+      if (byAxe[item.categorie] !== undefined) byAxe[item.categorie]++;
+      if (item.source) sourcesSet.add(item.source);
     }
 
-    return { total, bySeverity, byCategory };
+    return {
+      total,
+      bySeverity,
+      byAxe,
+      sources: Array.from(sourcesSet),
+    };
   }, []);
 
-  // 2. Alertes de la catégorie sélectionnée (pour les compteurs des boutons de gravité)
-  const categoryAlerts = useMemo(() => {
+  // Alerte prioritaire à la une (la plus récente Critique ou Haute)
+  const featuredAlert = useMemo(() => {
+    return (
+      alerts.find((a) => a.gravite === "Critique") ||
+      alerts.find((a) => a.gravite === "Haute") ||
+      alerts[0] ||
+      null
+    );
+  }, []);
+
+  // Filtrage par axe, domaine et recherche
+  const axeFilteredAlerts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return alerts.filter((a) => {
-      const matchCat = a.categorie === selectedCategory;
-      const matchDom = !selectedDomain || a.domaine === selectedDomain;
-      const q = searchQuery.trim().toLowerCase();
-      const matchSearch =
+      const matchAxe = a.categorie === activeAxe;
+      const matchDom =
+        activeAxe !== "Infrastructure" ||
+        selectedDomain === "Tous" ||
+        a.domaine === selectedDomain;
+      const matchQuery =
         !q ||
         a.titre.toLowerCase().includes(q) ||
         a.resume.toLowerCase().includes(q) ||
         a.source.toLowerCase().includes(q);
-      return matchCat && matchDom && matchSearch;
+      return matchAxe && matchDom && matchQuery;
     });
-  }, [selectedCategory, selectedDomain, searchQuery]);
+  }, [activeAxe, selectedDomain, searchQuery]);
 
-  // 3. Compteurs par gravité pour la sélection actuelle
+  // Compteurs de gravité dans l'onglet actif
   const severityCounts = useMemo(() => {
     const counts: Record<string, number> = {
-      Toutes: categoryAlerts.length,
+      Toutes: axeFilteredAlerts.length,
       Critique: 0,
       Haute: 0,
       Moyenne: 0,
       Faible: 0,
       Information: 0,
     };
-    for (const a of categoryAlerts) {
+    for (const a of axeFilteredAlerts) {
       if (counts[a.gravite] !== undefined) counts[a.gravite]++;
     }
     return counts;
-  }, [categoryAlerts]);
+  }, [axeFilteredAlerts]);
 
-  // 4. Liste finale affichée
-  const filteredAlerts = useMemo(() => {
-    if (selectedSeverity === "Toutes") return categoryAlerts;
-    return categoryAlerts.filter((a) => a.gravite === selectedSeverity);
-  }, [categoryAlerts, selectedSeverity]);
+  // Liste finale affichée
+  const displayedAlerts = useMemo(() => {
+    if (selectedSeverity === "Toutes") return axeFilteredAlerts;
+    return axeFilteredAlerts.filter((a) => a.gravite === selectedSeverity);
+  }, [axeFilteredAlerts, selectedSeverity]);
 
-  // 5. Génération de la synthèse IA
   async function handleGenerateSynthese() {
     setLoadingSynthese(true);
     setSyntheseText("");
@@ -213,9 +220,9 @@ export default function VeilleDashboard() {
         body: JSON.stringify({ alerts: recentAlerts, days }),
       });
       const data = await res.json();
-      setSyntheseText(data.synthese || "Aucune synthèse retournée.");
+      setSyntheseText(data.synthese || "Aucune synthèse générée.");
     } catch {
-      setSyntheseText("Erreur lors de la communication avec le serveur.");
+      setSyntheseText("Erreur lors de la génération de la synthèse.");
     } finally {
       setLoadingSynthese(false);
     }
@@ -227,431 +234,473 @@ export default function VeilleDashboard() {
     setTimeout(() => setCopied(false), 2000);
   }
 
+  function handleDownloadMarkdown() {
+    const blob = new Blob([syntheseText], {
+      type: "text/markdown;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `synthese-veille-${days}j.md`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
-    <main className="min-h-screen bg-[#090d16] text-slate-100 px-4 py-10 md:px-10">
-      <div className="max-w-6xl mx-auto space-y-8">
-        {/* EN-TÊTE */}
-        <header className="space-y-3">
-          <p className="text-xs font-bold tracking-widest text-amber-400 uppercase">
-            Centre de veille et d&apos;information
-          </p>
-          <h1 className="text-3xl md:text-5xl font-extrabold tracking-tight text-white">
-            Restez informé sur les{" "}
-            <span className="text-amber-400">cybermenaces.</span>
-          </h1>
-          <p className="text-slate-400 max-w-2xl text-sm md:text-base">
-            Retrouvez les informations essentielles pour comprendre les risques,
-            suivre les attaques et renforcer la sécurité de vos infrastructures.
-          </p>
-        </header>
-
-        {/* SÉLECTEUR DES 3 AXES DE VEILLE */}
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {CATEGORIES.map((cat) => {
-            const Icon = cat.icon;
-            const isSelected = selectedCategory === cat.id;
-            return (
-              <button
-                key={cat.id}
-                onClick={() => {
-                  setSelectedCategory(cat.id);
-                  setSelectedDomain(null);
-                  setSelectedSeverity("Toutes");
-                  setVisibleCount(20);
-                }}
-                className={`text-left p-5 rounded-xl border transition-all ${
-                  isSelected
-                    ? "bg-[#131926] border-amber-400/80 shadow-lg shadow-amber-500/5"
-                    : "bg-[#0f1420] border-slate-800 hover:border-slate-700"
-                }`}
-              >
-                <div className="flex items-center justify-between mb-4">
-                  <div className="p-2 rounded-lg bg-slate-900 border border-slate-800">
-                    <Icon className={`w-5 h-5 ${cat.accent}`} />
-                  </div>
-                  {isSelected && (
-                    <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-amber-400/10 text-amber-400 border border-amber-400/30">
-                      Sélectionné
-                    </span>
-                  )}
-                </div>
-                <h2 className="font-bold text-white text-base mb-1">
-                  {cat.title}
-                </h2>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  {cat.description}
-                </p>
-              </button>
-            );
-          })}
-        </section>
-
-        {/* PANNEAU DE RECHERCHE & DOMAINES SURVEILLÉS */}
-        <section className="bg-[#0f1420] border border-slate-800 rounded-xl p-6 space-y-5">
-          <div className="flex items-start gap-3">
-            <div className="p-2 rounded-lg bg-cyan-500/10 border border-cyan-500/20 mt-0.5">
-              <activeCategoryObj.icon className="w-5 h-5 text-cyan-400" />
+    <div className="min-h-screen bg-[#F4F5F7] text-zinc-900 font-sans">
+      {/* BARRE SUPÉRIEURE FIXE */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-zinc-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+              <Radar className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-white">
-                {activeCategoryObj.title}
-              </h2>
-              <p className="text-xs text-slate-400">
-                {activeCategoryObj.description}
-              </p>
+              <span className="font-bold text-zinc-950 tracking-tight text-base block leading-none">
+                Observatoire Cyber
+              </span>
+              <span className="text-[11px] text-zinc-500 font-medium">
+                Veille Infrastructures & Menaces
+              </span>
             </div>
           </div>
 
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          {/* Recherche intégrée */}
+          <div className="relative flex-1 max-w-md hidden sm:block">
+            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Rechercher une alerte (ex: SonicWall, GitLab, CVE, CERT-FR)..."
-              className="w-full bg-[#090d16] border border-slate-800 focus:border-cyan-500 rounded-lg pl-10 pr-4 py-2.5 text-sm text-slate-200 placeholder:text-slate-500 outline-none"
+              placeholder="Filtrer par CVE, produit, éditeur..."
+              className="w-full bg-zinc-100 focus:bg-white border border-transparent focus:border-emerald-500 rounded-lg pl-9 pr-3 py-1.5 text-sm text-zinc-900 placeholder:text-zinc-500 outline-none transition"
             />
           </div>
 
-          {selectedCategory === "Infrastructure" && (
-            <div className="space-y-2.5">
-              <p className="text-xs font-semibold text-slate-300">
-                Domaines surveillés
-              </p>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {DOMAINES.map((dom) => {
-                  const active = selectedDomain === dom;
-                  return (
+          <div className="flex items-center gap-2 text-xs font-semibold bg-zinc-100 text-zinc-700 px-3 py-1.5 rounded-full">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            {stats.total} alertes indexées
+          </div>
+        </div>
+
+        {/* NAVIGATION PAR ONGLETS (3 AXES) */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex gap-1 overflow-x-auto border-t border-zinc-100">
+          {AXES.map((axe) => {
+            const Icon = axe.icon;
+            const active = activeAxe === axe.id;
+            const count = stats.byAxe[axe.id] || 0;
+            return (
+              <button
+                key={axe.id}
+                onClick={() => {
+                  setActiveAxe(axe.id);
+                  setSelectedDomain("Tous");
+                  setSelectedSeverity("Toutes");
+                  setVisibleCount(18);
+                }}
+                className={`flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
+                  active
+                    ? "border-emerald-600 text-emerald-700"
+                    : "border-transparent text-zinc-500 hover:text-zinc-900"
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{axe.label}</span>
+                <span
+                  className={`text-xs px-2 py-0.5 rounded-full ${
+                    active
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-zinc-100 text-zinc-600"
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </header>
+
+      {/* CONTENU PRINCIPAL EN 2 COLONNES */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Recherche mobile */}
+        <div className="mb-6 sm:hidden relative">
+          <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Filtrer par CVE, produit, éditeur..."
+            className="w-full bg-white border border-zinc-200 rounded-lg pl-9 pr-3 py-2 text-sm outline-none"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* COLONNE GAUCHE : FLUX DE VEILLE (8 colonnes) */}
+          <div className="lg:col-span-8 space-y-6">
+            {/* BANDEAU ALERTE PRIORITAIRE À LA UNE */}
+            {featuredAlert && (
+              <section className="bg-zinc-900 text-white rounded-2xl p-6 shadow-sm relative overflow-hidden">
+                <div className="flex flex-wrap items-center gap-2 text-xs mb-3">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 font-semibold">
+                    <ShieldAlert className="w-3.5 h-3.5" />
+                    Point de vigilance prioritaire • {featuredAlert.gravite}
+                  </span>
+                  <span className="text-zinc-400">
+                    {featuredAlert.source} • {formatDateFr(featuredAlert.date)}
+                  </span>
+                </div>
+                <h2 className="text-lg sm:text-xl font-bold leading-snug mb-2">
+                  {featuredAlert.titre}
+                </h2>
+                <p className="text-sm text-zinc-300 line-clamp-2 mb-4">
+                  {featuredAlert.resume}
+                </p>
+                <a
+                  href={featuredAlert.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400 hover:text-emerald-300"
+                >
+                  Consulter le bulletin complet
+                  <ArrowUpRight className="w-4 h-4" />
+                </a>
+              </section>
+            )}
+
+            {/* BARRE D'OUTILS ET FILTRES */}
+            <section className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-4 shadow-xs">
+              {/* Filtres sous-domaines (si onglet Infrastructure) */}
+              {activeAxe === "Infrastructure" && (
+                <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-zinc-100">
+                  <span className="text-xs font-semibold text-zinc-500 flex items-center gap-1 mr-1">
+                    <Layers className="w-3.5 h-3.5" /> Périmètre :
+                  </span>
+                  {["Tous", ...DOMAINES].map((dom) => (
                     <button
                       key={dom}
-                      onClick={() =>
-                        setSelectedDomain(active ? null : dom)
-                      }
-                      className={`flex items-center gap-2.5 px-4 py-3 rounded-lg border text-sm text-left transition ${
-                        active
-                          ? "bg-cyan-500/10 border-cyan-400 text-white"
-                          : "bg-[#090d16] border-slate-800 text-slate-300 hover:border-slate-700"
+                      onClick={() => setSelectedDomain(dom)}
+                      className={`px-3 py-1 rounded-lg text-xs font-medium transition ${
+                        selectedDomain === dom
+                          ? "bg-zinc-900 text-white"
+                          : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200/70"
                       }`}
                     >
-                      <Shield className="w-4 h-4 text-cyan-400 shrink-0" />
-                      <span>{dom}</span>
+                      {dom}
                     </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Filtres de criticité + sélecteur de vue */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-semibold text-zinc-500 flex items-center gap-1 mr-1">
+                    <Filter className="w-3.5 h-3.5" /> Criticité :
+                  </span>
+                  {[
+                    "Toutes",
+                    "Critique",
+                    "Haute",
+                    "Moyenne",
+                    "Faible",
+                    "Information",
+                  ].map((sev) => {
+                    const active = selectedSeverity === sev;
+                    return (
+                      <button
+                        key={sev}
+                        onClick={() => {
+                          setSelectedSeverity(sev);
+                          setVisibleCount(18);
+                        }}
+                        className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition ${
+                          active
+                            ? "bg-emerald-600 text-white border-emerald-600"
+                            : "bg-white text-zinc-600 border-zinc-200 hover:border-zinc-300"
+                        }`}
+                      >
+                        {sev} ({severityCounts[sev] ?? 0})
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Boutons Liste / Grille */}
+                <div className="flex items-center bg-zinc-100 p-1 rounded-lg">
+                  <button
+                    onClick={() => setViewMode("list")}
+                    title="Vue liste"
+                    className={`p-1.5 rounded-md transition ${
+                      viewMode === "list"
+                        ? "bg-white text-zinc-900 shadow-xs"
+                        : "text-zinc-500 hover:text-zinc-800"
+                    }`}
+                  >
+                    <List className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => setViewMode("grid")}
+                    title="Vue grille"
+                    className={`p-1.5 rounded-md transition ${
+                      viewMode === "grid"
+                        ? "bg-white text-zinc-900 shadow-xs"
+                        : "text-zinc-500 hover:text-zinc-800"
+                    }`}
+                  >
+                    <LayoutGrid className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* FLUX D'ARTICLES / ALERTES */}
+            {displayedAlerts.length === 0 ? (
+              <div className="bg-white border border-zinc-200 rounded-2xl p-10 text-center text-sm text-zinc-500">
+                Aucune alerte ne correspond aux filtres sélectionnés.
+              </div>
+            ) : (
+              <div
+                className={
+                  viewMode === "grid"
+                    ? "grid grid-cols-1 md:grid-cols-2 gap-4"
+                    : "space-y-3"
+                }
+              >
+                {displayedAlerts.slice(0, visibleCount).map((item) => {
+                  const style =
+                    SEVERITY_STYLES[item.gravite] ||
+                    SEVERITY_STYLES.Information;
+                  return (
+                    <article
+                      key={item.id}
+                      className="bg-white border border-zinc-200 hover:border-emerald-400 rounded-xl p-5 transition flex flex-col justify-between shadow-2xs"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-2.5">
+                          <span
+                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${style.pill}`}
+                          >
+                            {item.gravite}
+                          </span>
+                          <span className="text-xs text-zinc-400 flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            {formatDateFr(item.date)}
+                          </span>
+                        </div>
+
+                        <h3 className="font-bold text-zinc-950 text-base leading-snug mb-2">
+                          <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="hover:text-emerald-700 transition inline-flex items-start gap-1"
+                          >
+                            <span>{item.titre}</span>
+                            <ExternalLink className="w-3.5 h-3.5 text-zinc-400 shrink-0 mt-1" />
+                          </a>
+                        </h3>
+
+                        <p className="text-xs text-zinc-600 leading-relaxed mb-4">
+                          {item.resume}
+                        </p>
+                      </div>
+
+                      <div className="pt-3 border-t border-zinc-100 flex items-center justify-between text-[11px] font-medium text-zinc-500">
+                        <span>{item.domaine}</span>
+                        <span className="px-2 py-0.5 rounded bg-zinc-100 text-zinc-700">
+                          {item.source}
+                        </span>
+                      </div>
+                    </article>
                   );
                 })}
               </div>
-            </div>
-          )}
-        </section>
-
-        {/* STATISTIQUES DES ALERTES */}
-        <section className="bg-[#0f1420] border border-slate-800 rounded-xl p-6 space-y-6">
-          <div className="flex items-start gap-3">
-            <Activity className="w-5 h-5 text-cyan-400 mt-1" />
-            <div>
-              <h2 className="text-base font-bold text-white">
-                Statistiques des alertes
-              </h2>
-              <p className="text-xs text-slate-400">
-                Répartition de toutes les alertes collectées par niveau de gravité.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-cyan-400">
-              {globalStats.total}
-            </span>
-            <span className="text-xs text-slate-400">alertes au total</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {["Information", "Faible", "Moyenne", "Haute", "Critique"].map(
-              (gravName) => {
-                const g = GRAVITES.find((item) => item.id === gravName)!;
-                const count = globalStats.bySeverity[gravName] || 0;
-                const pct =
-                  globalStats.total > 0
-                    ? Math.round((count / globalStats.total) * 100)
-                    : 0;
-                return (
-                  <div
-                    key={gravName}
-                    className="bg-[#090d16] border border-slate-800/90 rounded-lg p-4 space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-semibold text-white">
-                        {gravName}
-                      </span>
-                      <span
-                        className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${g.badge}`}
-                      >
-                        {count}
-                      </span>
-                    </div>
-                    <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full ${g.bar} rounded-full transition-all`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                    <p className="text-[11px] text-slate-500">
-                      {pct} % des alertes
-                    </p>
-                  </div>
-                );
-              }
             )}
-          </div>
-        </section>
 
-        {/* RÉPARTITION PAR CATÉGORIE */}
-        <section className="bg-[#0f1420] border border-slate-800 rounded-xl p-6 space-y-5">
-          <div>
-            <h2 className="text-base font-bold text-white">
-              Répartition par catégorie
-            </h2>
-            <p className="text-xs text-slate-400">
-              Nombre d&apos;alertes collectées dans chaque domaine de veille.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {CATEGORIES.map((cat) => {
-              const count = globalStats.byCategory[cat.id] || 0;
-              const pct =
-                globalStats.total > 0
-                  ? Math.round((count / globalStats.total) * 100)
-                  : 0;
-              return (
-                <div key={cat.id} className="space-y-2">
-                  <div className="flex justify-between text-xs">
-                    <span className="text-slate-300 font-medium">{cat.id}</span>
-                    <span className="font-bold text-white">{count}</span>
-                  </div>
-                  <div className="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full ${cat.barColor} rounded-full`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* SYNTHÈSE DE VEILLE CYBER */}
-        <section className="bg-[#0c1622] border border-cyan-500/30 rounded-xl p-6 space-y-5">
-          <div className="flex items-start gap-3">
-            <FileText className="w-5 h-5 text-cyan-400 mt-0.5" />
-            <div>
-              <h2 className="text-base font-bold text-white">
-                Synthèse de veille cyber
-              </h2>
-              <p className="text-xs text-slate-400">
-                Générez un rapport des informations importantes.
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <p className="text-xs text-slate-300">Période à analyser :</p>
-            <div className="grid grid-cols-3 gap-3">
-              {[7, 14, 30].map((d) => (
+            {visibleCount < displayedAlerts.length && (
+              <div className="text-center pt-2">
                 <button
-                  key={d}
-                  onClick={() => setDays(d)}
-                  className={`py-2.5 rounded-lg border text-xs font-semibold transition ${
-                    days === d
-                      ? "bg-cyan-500/10 border-cyan-400 text-white"
-                      : "bg-[#090d16] border-slate-800 text-slate-400 hover:border-slate-700"
-                  }`}
+                  onClick={() => setVisibleCount((prev) => prev + 18)}
+                  className="px-5 py-2.5 rounded-xl bg-white border border-zinc-300 hover:border-zinc-900 text-xs font-semibold text-zinc-800 transition"
                 >
-                  {d} jours
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <button
-            onClick={handleGenerateSynthese}
-            disabled={loadingSynthese}
-            className="w-full py-3 rounded-lg bg-cyan-500 hover:bg-cyan-400 disabled:opacity-60 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 transition"
-          >
-            {loadingSynthese ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Génération de la synthèse en cours...
-              </>
-            ) : (
-              <>
-                <FileText className="w-4 h-4" />
-                Créer une synthèse
-              </>
-            )}
-          </button>
-
-          {syntheseText && (
-            <div className="bg-[#090d16] border border-slate-800 rounded-lg p-5 space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                <span className="text-xs font-semibold text-cyan-400">
-                  Rapport généré ({days} derniers jours)
-                </span>
-                <button
-                  onClick={handleCopy}
-                  className="flex items-center gap-1.5 text-xs text-slate-300 hover:text-white"
-                >
-                  {copied ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
-                      Copié
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      Copier
-                    </>
-                  )}
+                  Charger davantage d&apos;alertes (
+                  {displayedAlerts.length - visibleCount} restantes)
                 </button>
               </div>
-              <div className="text-sm text-slate-200 whitespace-pre-wrap leading-relaxed">
-                {syntheseText}
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* ALERTES ET ACTUALITÉS COLLECTÉES */}
-        <section className="space-y-5">
-          <div className="flex items-center gap-2">
-            <Activity className="w-5 h-5 text-cyan-400" />
-            <h2 className="text-lg font-bold text-white">
-              Alertes et actualités collectées
-            </h2>
-          </div>
-
-          {/* Légende des niveaux de gravité */}
-          <div className="bg-[#0f1420] border border-amber-500/30 rounded-xl p-4 space-y-3">
-            <p className="text-xs font-bold text-amber-400">
-              Comprendre les niveaux de gravité
-            </p>
-            <div className="flex flex-wrap gap-2.5">
-              {GRAVITES.map((g) => (
-                <div
-                  key={g.id}
-                  className="flex items-center gap-2 bg-[#090d16] border border-slate-800 rounded-lg px-3 py-2"
-                >
-                  <span className={`w-2.5 h-2.5 rounded-full ${g.dot}`} />
-                  <div>
-                    <p className="text-xs font-semibold text-white">{g.id}</p>
-                    <p className="text-[10px] text-slate-400">{g.desc}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Filtres par gravité */}
-          <div className="space-y-2">
-            <p className="text-xs text-slate-400">Filtrer par niveau de gravité</p>
-            <div className="flex flex-wrap gap-2">
-              {["Toutes", "Critique", "Haute", "Moyenne", "Faible", "Information"].map(
-                (level) => {
-                  const active = selectedSeverity === level;
-                  const label =
-                    level === "Toutes" ? "Toutes les gravités" : level;
-                  return (
-                    <button
-                      key={level}
-                      onClick={() => {
-                        setSelectedSeverity(level);
-                        setVisibleCount(20);
-                      }}
-                      className={`px-3.5 py-1.5 rounded-lg border text-xs font-medium transition ${
-                        active
-                          ? "bg-amber-400/10 border-amber-400 text-amber-400"
-                          : "bg-[#0f1420] border-slate-800 text-slate-300 hover:border-slate-700"
-                      }`}
-                    >
-                      {label}{" "}
-                      <span className="text-slate-400">
-                        ({severityCounts[level] ?? 0})
-                      </span>
-                    </button>
-                  );
-                }
-              )}
-            </div>
-          </div>
-
-          {/* Cartes d'alertes */}
-          <div className="space-y-3">
-            {filteredAlerts.length === 0 ? (
-              <div className="bg-[#0f1420] border border-slate-800 rounded-xl p-8 text-center text-sm text-slate-400">
-                Aucune alerte trouvée pour ces critères.
-              </div>
-            ) : (
-              filteredAlerts.slice(0, visibleCount).map((alert) => {
-                const g =
-                  GRAVITES.find((item) => item.id === alert.gravite) ||
-                  GRAVITES[4];
-                return (
-                  <article
-                    key={alert.id}
-                    className="bg-[#0f1420] border border-slate-800 hover:border-slate-700 rounded-xl p-5 space-y-2.5 transition"
-                  >
-                    <div className="flex flex-wrap items-center gap-2.5 text-xs">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border font-bold uppercase ${g.badge}`}
-                      >
-                        <AlertTriangle className="w-3 h-3" />
-                        {alert.gravite}
-                      </span>
-                      <span className="text-slate-400">
-                        {formatDateFr(alert.date)}
-                      </span>
-                      <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300">
-                        {alert.source}
-                      </span>
-                      <span className="px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-400">
-                        {alert.domaine}
-                      </span>
-                    </div>
-
-                    <h3 className="text-base font-bold text-white">
-                      <a
-                        href={alert.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="hover:text-cyan-400 inline-flex items-center gap-1.5"
-                      >
-                        {alert.titre}
-                        <ExternalLink className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      </a>
-                    </h3>
-
-                    <p className="text-xs md:text-sm text-slate-400 leading-relaxed">
-                      {alert.resume}
-                    </p>
-                  </article>
-                );
-              })
             )}
           </div>
 
-          {visibleCount < filteredAlerts.length && (
-            <div className="text-center pt-2">
+          {/* COLONNE DROITE : OUTILS D'ANALYSE & SYNTHÈSE (4 colonnes) */}
+          <aside className="lg:col-span-4 space-y-6 lg:sticky lg:top-32">
+            {/* BLOC SYNTHÈSE IA */}
+            <section className="bg-white border border-zinc-200 rounded-2xl p-5 shadow-xs space-y-4">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-lg bg-indigo-50 text-indigo-600">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="font-bold text-sm text-zinc-950">
+                    Briefing & Synthèse IA
+                  </h2>
+                  <p className="text-xs text-zinc-500">
+                    Extraction automatique des faits majeurs
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {[7, 14, 30].map((d) => (
+                  <button
+                    key={d}
+                    onClick={() => setDays(d)}
+                    className={`py-2 rounded-lg text-xs font-semibold border transition ${
+                      days === d
+                        ? "bg-indigo-600 text-white border-indigo-600"
+                        : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
+                    }`}
+                  >
+                    {d} jours
+                  </button>
+                ))}
+              </div>
+
               <button
-                onClick={() => setVisibleCount((prev) => prev + 20)}
-                className="px-5 py-2.5 rounded-lg bg-[#0f1420] border border-slate-700 hover:border-cyan-500 text-xs font-semibold text-slate-200"
+                onClick={handleGenerateSynthese}
+                disabled={loadingSynthese}
+                className="w-full py-2.5 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:opacity-50 text-white font-semibold text-xs flex items-center justify-center gap-2 transition"
               >
-                Afficher plus d&apos;alertes ({filteredAlerts.length - visibleCount}{" "}
-                restantes)
+                {loadingSynthese ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Analyse en cours...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4 text-emerald-400" />
+                    Générer le rapport ({days}j)
+                  </>
+                )}
               </button>
-            </div>
-          )}
-        </section>
-      </div>
-    </main>
+
+              {syntheseText && (
+                <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between border-b border-zinc-200 pb-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+                      Rapport {days} jours
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={handleCopy}
+                        className="text-xs text-zinc-600 hover:text-zinc-950 flex items-center gap-1"
+                        title="Copier le texte"
+                      >
+                        {copied ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      <button
+                        onClick={handleDownloadMarkdown}
+                        className="text-xs text-zinc-600 hover:text-zinc-950 flex items-center gap-1"
+                        title="Télécharger en .md"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="text-xs text-zinc-700 whitespace-pre-wrap leading-relaxed max-h-80 overflow-y-auto pr-1">
+                    {syntheseText}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* BLOC RÉPARTITION PAR CRITICITÉ */}
+            <section className="bg-white border border-zinc-200 rounded-2xl p-5 shadow-xs space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="font-bold text-sm text-zinc-950">
+                  Indice de criticité global
+                </h2>
+                <span className="text-xs font-semibold text-zinc-400">
+                  {stats.total} total
+                </span>
+              </div>
+
+              {/* Barre empilée unique */}
+              <div className="w-full h-3 bg-zinc-100 rounded-full overflow-hidden flex">
+                {["Critique", "Haute", "Moyenne", "Faible", "Information"].map(
+                  (sev) => {
+                    const count = stats.bySeverity[sev] || 0;
+                    const pct =
+                      stats.total > 0 ? (count / stats.total) * 100 : 0;
+                    if (pct === 0) return null;
+                    return (
+                      <div
+                        key={sev}
+                        style={{ width: `${pct}%` }}
+                        className={SEVERITY_STYLES[sev].bar}
+                        title={`${sev} : ${count}`}
+                      />
+                    );
+                  }
+                )}
+              </div>
+
+              <div className="space-y-2 pt-1">
+                {["Critique", "Haute", "Moyenne", "Faible", "Information"].map(
+                  (sev) => {
+                    const count = stats.bySeverity[sev] || 0;
+                    const pct =
+                      stats.total > 0
+                        ? Math.round((count / stats.total) * 100)
+                        : 0;
+                    return (
+                      <div
+                        key={sev}
+                        className="flex items-center justify-between text-xs"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`w-2.5 h-2.5 rounded-full ${SEVERITY_STYLES[sev].dot}`}
+                          />
+                          <span className="text-zinc-700 font-medium">
+                            {sev}
+                          </span>
+                        </div>
+                        <span className="text-zinc-500 font-semibold">
+                          {count}{" "}
+                          <span className="text-zinc-400 font-normal">
+                            ({pct}%)
+                          </span>
+                        </span>
+                      </div>
+                    );
+                  }
+                )}
+              </div>
+            </section>
+
+            {/* BLOC SOURCES ACTIVES */}
+            <section className="bg-white border border-zinc-200 rounded-2xl p-5 shadow-xs space-y-3">
+              <h2 className="font-bold text-sm text-zinc-950">
+                Sources surveillées
+              </h2>
+              <div className="flex flex-wrap gap-1.5">
+                {stats.sources.map((src) => (
+                  <span
+                    key={src}
+                    className="text-xs px-2.5 py-1 rounded-md bg-zinc-100 text-zinc-700 font-medium"
+                  >
+                    {src}
+                  </span>
+                ))}
+              </div>
+            </section>
+          </aside>
+        </div>
+      </main>
+    </div>
   );
 }
